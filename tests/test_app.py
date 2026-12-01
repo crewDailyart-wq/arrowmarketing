@@ -108,3 +108,66 @@ def test_scheduler_runs_live_non_simulator_campaigns_once_per_day():
 def test_app_starts_with_scheduler():
     with TestClient(create_app(service(), scheduler=True)) as client:
         assert client.get("/health").json() == {"ok": True}
+
+
+def test_opportunity_finder_flow():
+    from arrow.opportunities import OfflineOpportunityFinder
+
+    svc = ArrowService(store=Store(), strategist=OfflineStrategist(), meta=None, seed=1,
+                       finder=OfflineOpportunityFinder())
+    client = TestClient(create_app(svc))
+    cid = svc.create(BRIEF).id
+    c = svc.find_opportunities(cid, background=False)
+    assert c.opp_status == "done" and c.opportunities.opportunities
+    page = client.get(f"/campaigns/{cid}").text
+    assert "Beste bereikmogelijkheden" in page and "Google Search" in page
+
+
+def test_opportunity_failure_is_shown():
+    class Broken:
+        def find(self, brief, n=12):
+            raise RuntimeError("geen netwerk")
+
+    svc = ArrowService(store=Store(), strategist=OfflineStrategist(), meta=None, seed=1,
+                       finder=Broken())
+    cid = svc.create(BRIEF).id
+    c = svc.find_opportunities(cid, background=False)
+    assert c.opp_status == "failed" and "geen netwerk" in c.opp_error
+
+
+def test_claude_finder_handles_pause_turn_and_collects_sources():
+    from types import SimpleNamespace as NS
+
+    from arrow.opportunities import ClaudeOpportunityFinder, OfflineOpportunityFinder
+
+    report = OfflineOpportunityFinder().find(BRIEF)
+    calls = []
+    results = [
+        NS(stop_reason="pause_turn", content=[NS(type="text", text="deel 1")]),
+        NS(stop_reason="end_turn", content=[
+            NS(type="text", text="vondsten"),
+            NS(type="web_search_tool_result",
+               content=[NS(title="r/zzp", url="https://reddit.com/r/zzp")]),
+        ]),
+    ]
+
+    class Stream:
+        def __init__(self, r): self.r = r
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def get_final_message(self): return self.r
+
+    class Messages:
+        def stream(self, **kw):
+            calls.append(kw)
+            return Stream(results[len(calls) - 1])
+
+        def parse(self, **kw):
+            assert "https://reddit.com/r/zzp" in kw["messages"][0]["content"]
+            return NS(stop_reason="end_turn", parsed_output=report)
+
+    finder = ClaudeOpportunityFinder(client=NS(messages=Messages()))
+    out = finder.find(BRIEF)
+    assert len(calls) == 2 and calls[1]["messages"][1]["role"] == "assistant"
+    assert calls[0]["tools"][0]["type"] == "web_search_20260209"
+    assert out.opportunities

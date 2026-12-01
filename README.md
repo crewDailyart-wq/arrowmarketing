@@ -46,6 +46,7 @@ arrow/
   service.py    campagnes: aanmaken, lanceren, dagelijks optimaliseren, goedkeuren
   strategy.py   briefing → persona's, invalshoeken, advertenties (Claude of offline)
   optimizer.py  Bayesiaanse winst-bandit met vangrails
+  opportunities.py  Kansenzoeker: Claude zoekt op internet de beste plekken per product
   ads/          Meta Marketing API + Conversions API, en een simulator
   brain.py, factory.py, compliance.py, approval.py, bandit.py, pipeline.py
                 de oorspronkelijke content-motor (v0.1)
