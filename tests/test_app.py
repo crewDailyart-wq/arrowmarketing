@@ -77,3 +77,29 @@ def test_claude_strategist_uses_structured_output():
     assert calls["output_format"].__name__ == "Strategy"
     assert calls["fallbacks"] == "default"
     assert all(a.id.startswith("ang_") for a in s.angles)
+
+
+def test_password_protects_everything_but_health():
+    client = TestClient(create_app(service(), password="geheim"))
+    assert client.get("/health").status_code == 200
+    assert client.get("/").status_code == 401
+    assert client.get("/", auth=("arrow", "fout")).status_code == 401
+    assert client.get("/", auth=("arrow", "geheim")).status_code == 200
+
+
+def test_scheduler_runs_live_non_simulator_campaigns_once_per_day():
+    from datetime import datetime
+
+    from arrow.scheduler import TZ, DailyScheduler
+
+    svc = service()
+    sim = svc.launch(svc.create(BRIEF).id)
+    real = svc.launch(svc.create(BRIEF).id)
+    c = svc.store.get(real.id)
+    c.platform = "meta-test"  # treated as a real platform by the scheduler
+    svc.store.save(c)
+    sched = DailyScheduler(svc, hour=7)
+    assert sched.tick(datetime(2026, 12, 2, 6, 0, tzinfo=TZ)) == []
+    assert sched.tick(datetime(2026, 12, 2, 8, 0, tzinfo=TZ)) == [real.id]
+    assert sched.tick(datetime(2026, 12, 2, 9, 0, tzinfo=TZ)) == []
+    assert svc.store.get(sim.id).day == 0

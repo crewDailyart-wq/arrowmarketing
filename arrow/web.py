@@ -5,23 +5,56 @@ Run locally:  python -m arrow.web   (then open http://127.0.0.1:8000)
 
 from __future__ import annotations
 
+import base64
 import os
+import secrets
 from pathlib import Path
 
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
+from .scheduler import DailyScheduler
 from .service import ArrowService, Store
 from .strategy import Brief
 
 TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 
 
-def create_app(service: ArrowService | None = None) -> FastAPI:
+def _authorized(header: str | None, password: str) -> bool:
+    if not header or not header.lower().startswith("basic "):
+        return False
+    try:
+        _, _, given = base64.b64decode(header[6:]).decode().partition(":")
+    except Exception:
+        return False
+    return secrets.compare_digest(given.encode(), password.encode())
+
+
+def create_app(service: ArrowService | None = None, password: str | None = None,
+               scheduler: bool = False) -> FastAPI:
     svc = service or ArrowService(store=Store(os.environ.get("ARROW_DB", "arrow.sqlite")))
     app = FastAPI(title="Arrow")
     app.state.svc = svc
+    password = password if password is not None else os.environ.get("ARROW_PASSWORD", "")
+
+    if password:
+        @app.middleware("http")
+        async def basic_auth(request: Request, call_next):
+            if request.url.path == "/health" or _authorized(
+                    request.headers.get("authorization"), password):
+                return await call_next(request)
+            return PlainTextResponse("Inloggen vereist", status_code=401,
+                                     headers={"WWW-Authenticate": 'Basic realm="Arrow"'})
+
+    if scheduler:
+        sched = DailyScheduler(svc, hour=int(os.environ.get("ARROW_DAILY_HOUR", "7")))
+        app.add_event_handler("startup", sched.start)
+        app.state.scheduler = sched
+
+    @app.get("/health")
+    def health():
+        return {"ok": True}
 
     def back(cid: str) -> RedirectResponse:
         return RedirectResponse(f"/campaigns/{cid}", status_code=303)
@@ -101,7 +134,7 @@ def create_app(service: ArrowService | None = None) -> FastAPI:
 def main() -> None:
     import uvicorn
 
-    uvicorn.run(create_app(), host=os.environ.get("HOST", "127.0.0.1"),
+    uvicorn.run(create_app(scheduler=True), host=os.environ.get("HOST", "127.0.0.1"),
                 port=int(os.environ.get("PORT", "8000")))
 
 

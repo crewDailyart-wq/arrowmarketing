@@ -1,6 +1,6 @@
 [project]
 name = "arrow-marketing"
-version = "0.2.0"
+version = "0.3.0"
 description = "Self-learning, compliance-first marketing engine"
 requires-python = ">=3.11"
 dependencies = [
@@ -9,6 +9,7 @@ dependencies = [
     "jinja2>=3.1",
     "pydantic>=2.6",
     "python-multipart>=0.0.9",
+    "tzdata",
     "uvicorn>=0.29",
 ]
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import random
 import sqlite3
+import threading
 import uuid
 from datetime import datetime, timezone
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
@@ -67,11 +68,25 @@ def tag_link(url: str, campaign_id: str, angle_id: str) -> str:
 class Store:
     def __init__(self, path: str = ":memory:"):
         self.db = sqlite3.connect(path, check_same_thread=False)
+        self.lock = threading.RLock()
         self.db.execute("CREATE TABLE IF NOT EXISTS campaigns (id TEXT PRIMARY KEY, doc TEXT NOT NULL)")
+        self.db.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)")
 
     def save(self, c: Campaign) -> None:
-        self.db.execute("INSERT OR REPLACE INTO campaigns VALUES (?, ?)", (c.id, c.model_dump_json()))
-        self.db.commit()
+        with self.lock:
+            self.db.execute("INSERT OR REPLACE INTO campaigns VALUES (?, ?)",
+                            (c.id, c.model_dump_json()))
+            self.db.commit()
+
+    def get_meta(self, key: str) -> str | None:
+        with self.lock:
+            row = self.db.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
+        return row[0] if row else None
+
+    def set_meta(self, key: str, value: str) -> None:
+        with self.lock:
+            self.db.execute("INSERT OR REPLACE INTO meta VALUES (?, ?)", (key, value))
+            self.db.commit()
 
     def get(self, cid: str) -> Campaign:
         row = self.db.execute("SELECT doc FROM campaigns WHERE id=?", (cid,)).fetchone()
