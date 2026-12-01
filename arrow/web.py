@@ -6,6 +6,7 @@ Run locally:  python -m arrow.web   (then open http://127.0.0.1:8000)
 from __future__ import annotations
 
 import base64
+import contextlib
 import os
 import secrets
 from pathlib import Path
@@ -34,8 +35,18 @@ def _authorized(header: str | None, password: str) -> bool:
 def create_app(service: ArrowService | None = None, password: str | None = None,
                scheduler: bool = False) -> FastAPI:
     svc = service or ArrowService(store=Store(os.environ.get("ARROW_DB", "arrow.sqlite")))
-    app = FastAPI(title="Arrow")
+    sched = DailyScheduler(svc, hour=int(os.environ.get("ARROW_DAILY_HOUR", "7")))
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_app):
+        if scheduler:
+            sched.start()
+        yield
+        sched.stop()
+
+    app = FastAPI(title="Arrow", lifespan=lifespan)
     app.state.svc = svc
+    app.state.scheduler = sched
     password = password if password is not None else os.environ.get("ARROW_PASSWORD", "")
 
     if password:
@@ -46,11 +57,6 @@ def create_app(service: ArrowService | None = None, password: str | None = None,
                 return await call_next(request)
             return PlainTextResponse("Inloggen vereist", status_code=401,
                                      headers={"WWW-Authenticate": 'Basic realm="Arrow"'})
-
-    if scheduler:
-        sched = DailyScheduler(svc, hour=int(os.environ.get("ARROW_DAILY_HOUR", "7")))
-        app.add_event_handler("startup", sched.start)
-        app.state.scheduler = sched
 
     @app.get("/health")
     def health():

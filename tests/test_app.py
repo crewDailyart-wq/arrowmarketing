@@ -103,3 +103,8 @@ def test_scheduler_runs_live_non_simulator_campaigns_once_per_day():
     assert sched.tick(datetime(2026, 12, 2, 8, 0, tzinfo=TZ)) == [real.id]
     assert sched.tick(datetime(2026, 12, 2, 9, 0, tzinfo=TZ)) == []
     assert svc.store.get(sim.id).day == 0
+
+
+def test_app_starts_with_scheduler():
+    with TestClient(create_app(service(), scheduler=True)) as client:
+        assert client.get("/health").json() == {"ok": True}
