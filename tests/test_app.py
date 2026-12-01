@@ -50,6 +50,11 @@ def test_web_flow():
     }, follow_redirects=False)
     assert r.status_code == 303
     cid = r.headers["location"].rsplit("/", 1)[1]
+    import time
+    for _ in range(50):  # strategy is generated in the background
+        if client.app.state.svc.store.get(cid).status == "review":
+            break
+        time.sleep(0.1)
     assert "Persona" in client.get(f"/campaigns/{cid}").text
     assert client.post(f"/campaigns/{cid}/launch").status_code == 200
     assert client.post(f"/campaigns/{cid}/run", data={"days": "7"}).status_code == 200
@@ -171,3 +176,42 @@ def test_claude_finder_handles_pause_turn_and_collects_sources():
     assert len(calls) == 2 and calls[1]["messages"][1]["role"] == "assistant"
     assert calls[0]["tools"][0]["type"] == "web_search_20260209"
     assert out.opportunities
+
+
+def test_create_in_background_returns_immediately_and_page_shows_progress():
+    import threading
+
+    gate = threading.Event()
+
+    class Slow(OfflineStrategist):
+        def generate(self, brief, n_angles=8):
+            gate.wait(5)
+            return super().generate(brief, n_angles)
+
+    svc = ArrowService(store=Store(), strategist=Slow(), meta=None, seed=1)
+    client = TestClient(create_app(svc))
+    r = client.post("/campaigns", data={
+        "name": "X", "url": "https://example.com", "description": "d", "audience": "a",
+        "price": "10"}, follow_redirects=False)
+    cid = r.headers["location"].rsplit("/", 1)[1]
+    page = client.get(f"/campaigns/{cid}").text
+    assert "maakt je strategie" in page and 'http-equiv="refresh"' in page
+    gate.set()
+    for _ in range(50):
+        if svc.store.get(cid).status == "review":
+            break
+        threading.Event().wait(0.1)
+    assert svc.store.get(cid).status == "review"
+    assert "Persona" in client.get(f"/campaigns/{cid}").text
+
+
+def test_strategy_failure_is_shown():
+    class Broken:
+        def generate(self, brief, n_angles=8):
+            raise RuntimeError("API onbereikbaar")
+
+    svc = ArrowService(store=Store(), strategist=Broken(), meta=None, seed=1)
+    c = svc.create(BRIEF)
+    assert c.status == "failed" and "onbereikbaar" in c.error
+    page = TestClient(create_app(svc)).get(f"/campaigns/{c.id}").text
+    assert "mislukt" in page

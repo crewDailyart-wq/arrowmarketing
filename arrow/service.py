@@ -33,7 +33,8 @@ class Campaign(BaseModel):
     status: str  # review | live
     platform: str = "simulator"
     brief: Brief
-    strategy: Strategy
+    strategy: Strategy | None = None
+    error: str = ""
     issues: dict[str, list[str]] = {}
     arms: list[ArmState] = []
     day: int = 0
@@ -142,30 +143,49 @@ class ArrowService:
         return sim
 
     # -- lifecycle -----------------------------------------------------------------
-    def create(self, brief: Brief, n_angles: int = 8) -> Campaign:
-        strategy = self.strategist.generate(brief, n_angles=n_angles)
-        issues = {}
-        for angle in strategy.angles:
-            probs = [p for cr in angle.creatives for p in check_creative(cr, brief)]
-            if probs:
-                issues[angle.id] = probs
+    def create(self, brief: Brief, n_angles: int = 8, background: bool = False) -> Campaign:
+        """Create a campaign. With ``background=True`` it returns immediately with
+        status "generating" and the strategy is filled in by a worker thread."""
         c = Campaign(
             id=f"cmp_{uuid.uuid4().hex[:8]}",
             created_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            status="review",
+            status="generating",
             platform="meta" if self.meta_config else "simulator",
             brief=brief,
-            strategy=strategy,
-            issues=issues,
         )
         self.store.save(c)
-        return c
+        if background:
+            threading.Thread(target=self._generate, args=(c.id, n_angles), daemon=True).start()
+            return c
+        self._generate(c.id, n_angles)
+        return self.store.get(c.id)
+
+    def _generate(self, cid: str, n_angles: int) -> None:
+        brief = self.store.get(cid).brief
+        strategy, error = None, ""
+        try:
+            strategy = self.strategist.generate(brief, n_angles=n_angles)
+        except Exception as e:  # surface the problem in the UI
+            error = f"{type(e).__name__}: {e}"[:500]
+        with self.store.lock:
+            c = self.store.get(cid)
+            if strategy:
+                c.strategy = strategy
+                c.issues = {}
+                for angle in strategy.angles:
+                    probs = [p for cr in angle.creatives for p in check_creative(cr, brief)]
+                    if probs:
+                        c.issues[angle.id] = probs
+                c.status = "review"
+            else:
+                c.status, c.error = "failed", error
+            self.store.save(c)
 
     @_locked
     def launch(self, cid: str) -> Campaign:
         c = self.store.get(cid)
-        if c.status != "review":
-            raise ValueError("campaign already launched")
+        if c.status != "review" or c.strategy is None:
+            raise ValueError("campaign is not ready to launch")
         angles = [a for a in c.strategy.angles if a.id not in c.issues]
         if not angles:
             raise ValueError("no angles passed compliance")

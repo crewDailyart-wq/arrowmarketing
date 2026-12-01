@@ -92,7 +92,7 @@ def create_app(service: ArrowService | None = None, password: str | None = None,
             forbidden_claims=[c.strip() for c in forbidden_claims.split(",") if c.strip()],
             daily_budget=daily_budget,
         )
-        c = svc.create(brief, n_angles=max(2, min(n_angles, 20)))
+        c = svc.create(brief, n_angles=max(2, min(n_angles, 20)), background=True)
         return back(c.id)
 
     @app.get("/campaigns/{cid}", response_class=HTMLResponse)

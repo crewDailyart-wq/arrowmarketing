@@ -10,7 +10,7 @@
 <div class="card">
   <h1>Wat gaan we verkopen?</h1>
   <p class="muted">Vul de briefing in. Arrow bedenkt persona's, invalshoeken en advertenties, en leert daarna dagelijks waar elke euro het meest oplevert.</p>
-  <form method="post" action="/campaigns">
+  <form method="post" action="/campaigns" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Bezig…'">
     <div class="row">
       <div><label>Productnaam</label><input name="name" required placeholder="bijv. SheetSnap"></div>
       <div><label>Website (landingspagina)</label><input name="url" type="url" required placeholder="https://..."></div>
