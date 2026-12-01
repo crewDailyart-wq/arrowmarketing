@@ -5,8 +5,9 @@ doelgroep vastloopt, daar eerlijke en relevante content voor maakt, die via
 eigen en geautoriseerde kanalen uitvoert, en budget automatisch verschuift
 naar wat aantoonbaar converteert.
 
-> Status: **v0.1 fundament**. Architectuur en een werkend skelet zonder
-> externe afhankelijkheden. Er is nog geen product gekozen.
+> Status: **v0.2 MVP**. Web-app: briefing → Claude-strategie → Meta-advertenties
+> → dagelijkse Bayesiaanse budgetverdeling. Draait volledig in simulatie tot je
+> een Anthropic-sleutel en Meta-account koppelt (zie [docs/SETUP.md](docs/SETUP.md)).
 
 ## Hoe het werkt
 
@@ -18,23 +19,36 @@ naar wat aantoonbaar converteert.
 | **Hands**          | Publiceren via officiële API's; community-content eerst via een mens |
 | **Nervous System** | Meet conversies en verdeelt budget met een Thompson-sampling bandit |
 
-Lees [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) voor het volledige ontwerp,
+Lees [docs/PRODUCT.md](docs/PRODUCT.md) voor wat de app doet en hoe het
+rekenhart werkt, en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) voor het volledige ontwerp,
 de technische stack, de grenzen die we bewust hanteren en zeven tactieken
 om de acquisitiekosten laag te houden.
 
 ## Snel starten
 
-Vereist Python 3.11 of hoger. Geen API-sleutels nodig.
+Vereist Python 3.11 of hoger. Geen API-sleutels nodig om te proberen.
 
 ```bash
-python examples/demo.py      # end-to-end demo met een fictief product
+pip install -e ".[dev]"
+python -m arrow.web          # web-app op http://127.0.0.1:8000
 python -m pytest             # tests draaien
+python examples/demo.py      # demo van de onderliggende motor
 ```
+
+Welke accounts en sleutels je nodig hebt voor echte campagnes staat in
+[docs/SETUP.md](docs/SETUP.md).
 
 ## Mapstructuur
 
 ```
-arrow/        de motor (brain, factory, compliance, approval, bandit, pipeline)
+arrow/
+  web.py        web-app (FastAPI) + templates/
+  service.py    campagnes: aanmaken, lanceren, dagelijks optimaliseren, goedkeuren
+  strategy.py   briefing → persona's, invalshoeken, advertenties (Claude of offline)
+  optimizer.py  Bayesiaanse winst-bandit met vangrails
+  ads/          Meta Marketing API + Conversions API, en een simulator
+  brain.py, factory.py, compliance.py, approval.py, bandit.py, pipeline.py
+                de oorspronkelijke content-motor (v0.1)
 docs/         architectuur en ontwerpkeuzes
 examples/     demo-scripts
 tests/        unit tests

@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}{{ c.brief.name }} · Arrow{% endblock %}
+{% block content %}
+{% set t = c.totals %}
+<div class="card">
+  <h1>{{ c.brief.name }}</h1>
+  <div class="muted small">{{ c.brief.url }} · {{ c.platform }} · status <b>{{ c.status }}</b>{% if c.day %} · dag {{ c.day }}{% endif %}</div>
+  <p>{{ c.strategy.summary }}</p>
+  <div class="grid">
+    <div class="kpi"><div class="l">Dagbudget</div><div class="v">€{{ '%.0f'|format(c.brief.daily_budget) }}</div></div>
+    <div class="kpi"><div class="l">Break-even CPA</div><div class="v">€{{ '%.2f'|format(c.brief.break_even_cpa) }}</div></div>
+    <div class="kpi"><div class="l">Uitgegeven</div><div class="v">€{{ '%.2f'|format(t.spend) }}</div></div>
+    <div class="kpi"><div class="l">Conversies</div><div class="v">{{ t.conversions }}</div></div>
+    <div class="kpi"><div class="l">CPA</div><div class="v">{% if t.conversions %}€{{ '%.2f'|format(t.cpa) }}{% else %}–{% endif %}</div></div>
+    <div class="kpi"><div class="l">Winst na advertenties</div><div class="v {{ 'good' if t.profit >= 0 else 'bad' }}">€{{ '%.2f'|format(t.profit) }}</div></div>
+  </div>
+  <p>
+  {% if c.status == 'review' %}
+    <form class="inline" method="post" action="/campaigns/{{ c.id }}/launch"><button>Lanceren ({{ 'in Meta, gepauzeerd' if c.platform == 'meta' else 'in simulator' }})</button></form>
+  {% else %}
+    <form class="inline" method="post" action="/campaigns/{{ c.id }}/run"><input type="hidden" name="days" value="1"><button>{{ 'Dagelijkse optimalisatie draaien' if c.platform == 'meta' else 'Simuleer 1 dag' }}</button></form>
+    {% if c.platform != 'meta' %}<form class="inline" method="post" action="/campaigns/{{ c.id }}/run"><input type="hidden" name="days" value="7"><button class="ghost">Simuleer 7 dagen</button></form>{% endif %}
+  {% endif %}
+  <a class="small muted" href="/api/campaigns/{{ c.id }}">JSON</a>
+  </p>
+</div>
+
+{% if c.pending %}
+<div class="card banner">
+  <h2>Wacht op jouw goedkeuring ({{ c.pending|length }})</h2>
+  <p class="muted small">Budget verschuiven binnen je dagbudget gaat automatisch. Een verhoging van meer dan €20 per dag voor één invalshoek voert Arrow niet zelf uit.</p>
+  <div class="scroll"><table>
+    <tr><th>Invalshoek</th><th>Nu</th><th>Voorstel</th><th>Waarom</th><th></th></tr>
+    {% for p in c.pending %}
+    <tr><td>{{ p.name }}</td><td>€{{ '%.2f'|format(p.old) }}</td><td><b>€{{ '%.2f'|format(p.new) }}</b></td><td class="small">{{ p.reason }}</td>
+      <td style="white-space:nowrap">
+        <form class="inline" method="post" action="/campaigns/{{ c.id }}/approve/{{ p.angle_id }}"><input type="hidden" name="decision" value="approve"><button>Goedkeuren</button></form>
+        <form class="inline" method="post" action="/campaigns/{{ c.id }}/approve/{{ p.angle_id }}"><input type="hidden" name="decision" value="reject"><button class="ghost">Afwijzen</button></form>
+      </td></tr>
+    {% endfor %}
+  </table></div>
+</div>
+{% endif %}
+
+{% if arms %}
+<div class="card">
+  <h2>Invalshoeken: wat levert elke euro op?</h2>
+  <div class="scroll"><table>
+    <tr><th>Invalshoek</th><th>Status</th><th>Budget/dag</th><th>Uitgaven</th><th>Kliks</th><th>Conv.</th><th>Kans beste</th><th>Winst per €</th><th>Kans op winst</th></tr>
+    {% for a in arms %}
+    <tr>
+      <td>{{ a.name }}</td>
+      <td><span class="chip {{ 'bad' if a.status == 'paused' else '' }}">{{ a.status }}</span></td>
+      <td>€{{ '%.2f'|format(a.daily_budget) }}</td>
+      <td>€{{ '%.2f'|format(a.spend) }}</td>
+      <td>{{ a.clicks }}</td>
+      <td>{{ a.conversions }}</td>
+      <td>{% if a.status == 'active' %}<div class="bar"><i style="width:{{ (a.p_best*100)|round|int }}%"></i></div><span class="small">{{ (a.p_best*100)|round|int }}%</span>{% else %}–{% endif %}</td>
+      <td class="{{ 'good' if a.profit_per_eur > 0 else 'bad' }}">{% if a.status == 'active' and c.day %}{{ '%+.2f'|format(a.profit_per_eur) }}{% else %}–{% endif %}</td>
+      <td>{% if a.status == 'active' and c.day %}{{ (a.p_profitable*100)|round|int }}%{% else %}–{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table></div>
+</div>
+{% endif %}
+
+{% if c.history %}
+<div class="card">
+  <h2>Per dag</h2>
+  <div class="scroll"><table>
+    <tr><th>Dag</th><th>Uitgaven</th><th>Conversies</th><th>Omzet</th><th>Winst</th></tr>
+    {% for h in c.history|reverse %}{% set p = h.revenue * c.brief.margin - h.spend %}
+    <tr><td>{{ h.day }}</td><td>€{{ '%.2f'|format(h.spend) }}</td><td>{{ h.conversions }}</td><td>€{{ '%.2f'|format(h.revenue) }}</td><td class="{{ 'good' if p >= 0 else 'bad' }}">€{{ '%.2f'|format(p) }}</td></tr>
+    {% endfor %}
+  </table></div>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>Persona's</h2>
+  <div class="angles">
+  {% for p in c.strategy.personas %}
+    <div><b>{{ p.name }}</b><div class="small muted">{{ p.description }}</div>
+      <div class="small">😣 {{ p.pain }}<br>✨ {{ p.desire }}<br>🤔 {{ p.objection }}</div></div>
+  {% endfor %}
+  </div>
+</div>
+
+<div class="card">
+  <h2>Invalshoeken en advertenties</h2>
+  <div class="angles">
+  {% for a in c.strategy.angles %}
+    <div>
+      <b>{{ a.name }}</b>
+      <div><span class="chip">{{ a.motive }}</span><span class="chip">{{ a.persona }}</span><span class="chip">prior {{ '%.1f'|format(a.prior_cvr*100) }}%</span></div>
+      <div class="small muted">{{ a.hypothesis }}</div>
+      {% if c.issues.get(a.id) %}<div class="small bad">⛔ {{ c.issues[a.id]|join('; ') }}</div>{% endif %}
+      {% for cr in a.creatives %}
+      <div class="creative small"><b>{{ cr.hook }}</b><br>{{ cr.primary_text }}<br><span class="muted">Kop: {{ cr.headline }} · {{ cr.cta }} · Beeld: {{ cr.image_brief }}</span></div>
+      {% endfor %}
+    </div>
+  {% endfor %}
+  </div>
+</div>
+{% endblock %}
