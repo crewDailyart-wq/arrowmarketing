@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from .ads.base import AdPlatform, AdSetPlan
 from .ads.meta import MetaAdsClient, MetaConfig
 from .ads.simulator import SimulatedAdPlatform
+from .opportunities import OpportunityFinder, OpportunityReport, default_finder
 from .optimizer import ArmState, BudgetChange, Guardrails, optimize
 from .strategy import Brief, Strategist, Strategy, check_creative, default_strategist
 
@@ -39,6 +40,10 @@ class Campaign(BaseModel):
     pending: list[BudgetChange] = []
     applied: list[BudgetChange] = []
     history: list[DayLog] = []
+    opp_status: str = ""  # "" | running | done | failed
+    opp_error: str = ""
+    opp_started: str = ""
+    opportunities: OpportunityReport | None = None
 
     @property
     def totals(self) -> dict[str, float]:
@@ -89,22 +94,37 @@ class Store:
             self.db.commit()
 
     def get(self, cid: str) -> Campaign:
-        row = self.db.execute("SELECT doc FROM campaigns WHERE id=?", (cid,)).fetchone()
+        with self.lock:
+            row = self.db.execute("SELECT doc FROM campaigns WHERE id=?", (cid,)).fetchone()
         if not row:
             raise KeyError(cid)
         return Campaign.model_validate_json(row[0])
 
     def all(self) -> list[Campaign]:
-        rows = self.db.execute("SELECT doc FROM campaigns").fetchall()
+        with self.lock:
+            rows = self.db.execute("SELECT doc FROM campaigns").fetchall()
         cs = [Campaign.model_validate_json(r[0]) for r in rows]
         return sorted(cs, key=lambda c: c.created_at, reverse=True)
 
 
+def _locked(method):
+    """Run a read-modify-write on a campaign under the store lock."""
+    import functools
+
+    @functools.wraps(method)
+    def wrapper(self, *args, **kwargs):
+        with self.store.lock:
+            return method(self, *args, **kwargs)
+    return wrapper
+
+
 class ArrowService:
     def __init__(self, store: Store | None = None, strategist: Strategist | None = None,
-                 meta: MetaConfig | None = None, seed: int | None = None):
+                 meta: MetaConfig | None = None, seed: int | None = None,
+                 finder: OpportunityFinder | None = None):
         self.store = store or Store()
         self.strategist = strategist or default_strategist()
+        self.finder = finder or default_finder()
         self.meta_config = meta if meta is not None else MetaConfig.from_env()
         self.rng = random.Random(seed)
         self._sims: dict[str, SimulatedAdPlatform] = {}
@@ -141,6 +161,7 @@ class ArrowService:
         self.store.save(c)
         return c
 
+    @_locked
     def launch(self, cid: str) -> Campaign:
         c = self.store.get(cid)
         if c.status != "review":
@@ -166,6 +187,7 @@ class ArrowService:
         self.store.save(c)
         return c
 
+    @_locked
     def run_day(self, cid: str) -> Campaign:
         """Fetch yesterday's results, update the model, apply safe budget changes."""
         c = self.store.get(cid)
@@ -200,6 +222,7 @@ class ArrowService:
         self.store.save(c)
         return c
 
+    @_locked
     def approve(self, cid: str, angle_id: str, approve: bool = True) -> Campaign:
         c = self.store.get(cid)
         change = next((p for p in c.pending if p.angle_id == angle_id), None)
@@ -215,6 +238,37 @@ class ArrowService:
             c.applied.append(change)
         self.store.save(c)
         return c
+
+    # -- opportunity finder ----------------------------------------------------------
+    def find_opportunities(self, cid: str, background: bool = True) -> Campaign:
+        with self.store.lock:
+            c = self.store.get(cid)
+            if c.opp_status == "running" and c.opp_started:
+                started = datetime.fromisoformat(c.opp_started)
+                if (datetime.now(timezone.utc) - started).total_seconds() < 20 * 60:
+                    return c  # still running; older runs are assumed lost (e.g. restart)
+            c.opp_status, c.opp_error = "running", ""
+            c.opp_started = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            self.store.save(c)
+        if background:
+            threading.Thread(target=self._run_finder, args=(cid,), daemon=True).start()
+        else:
+            self._run_finder(cid)
+        return self.store.get(cid)
+
+    def _run_finder(self, cid: str) -> None:
+        brief = self.store.get(cid).brief
+        try:
+            report = self.finder.find(brief)
+            error = ""
+        except Exception as e:  # surface the problem in the UI
+            report, error = None, f"{type(e).__name__}: {e}"[:500]
+        with self.store.lock:
+            c = self.store.get(cid)
+            c.opportunities = report or c.opportunities
+            c.opp_status = "failed" if error else "done"
+            c.opp_error = error
+            self.store.save(c)
 
     @staticmethod
     def _apply(platform: AdPlatform, arm: ArmState, ch: BudgetChange) -> None:

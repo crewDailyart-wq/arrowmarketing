@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ c.brief.name }} · Arrow{% endblock %}
+{% block head %}{% if c.opp_status == 'running' %}<meta http-equiv="refresh" content="15">{% endif %}{% endblock %}
 {% block content %}
 {% set t = c.totals %}
 <div class="card">
@@ -75,6 +76,32 @@
   </table></div>
 </div>
 {% endif %}
+
+<div class="card" id="kansen">
+  <h2>Beste bereikmogelijkheden</h2>
+  <p class="muted small">Claude zoekt op internet waar jouw doelgroep het probleem bespreekt, oplossingen vergelijkt of een aankoop voorbereidt, en maakt per plek een concreet voorstel. Er wordt niets geplaatst of verstuurd: jij beslist.</p>
+  {% if c.opp_status == 'running' %}
+    <p><b>⏳ Bezig met zoeken…</b> <span class="muted small">Dit duurt meestal 3 tot 8 minuten. De pagina ververst vanzelf.</span></p>
+  {% else %}
+    <form method="post" action="/campaigns/{{ c.id }}/opportunities"><button>{{ 'Opnieuw zoeken' if c.opportunities else 'Zoek mijn beste bereikmogelijkheden' }}</button></form>
+  {% endif %}
+  {% if c.opp_status == 'failed' %}<p class="bad small">Zoeken mislukt: {{ c.opp_error }}</p>{% endif %}
+  {% if c.opportunities %}{% set r = c.opportunities %}
+    <p>{{ r.summary }}</p>
+    {% if r.starting_routes %}<p><b>Begin met:</b> {% for s in r.starting_routes %}<span class="chip">{{ s }}</span>{% endfor %}</p>{% endif %}
+    {% for o in r.opportunities %}
+    <div class="opp">
+      <b>{{ o.title }}</b>
+      <div><span class="chip">{{ o.channel }}</span><span class="chip">{{ o.action_type }}</span><span class="chip">{{ 'automatisch via API' if o.automatable else 'mens nodig' }}</span><span class="chip">± €{{ '%.0f'|format(o.est_cost_eur) }}</span><span class="chip">{{ o.test_days }} dagen</span><span class="chip">zekerheid {{ (o.confidence*100)|round|int }}%</span></div>
+      <div class="small">{% if o.url %}<a href="{{ o.url }}" target="_blank" rel="noopener">{{ o.where }}</a>{% else %}{{ o.where }}{% endif %}</div>
+      <div class="small"><b>Waarom:</b> {{ o.why_it_fits }}</div>
+      <div class="small"><b>Actie:</b> {{ o.proposed_action }}</div>
+      <div class="small muted"><b>Succes =</b> {{ o.success_metric }} · <b>Onzeker:</b> {{ o.uncertainty }}</div>
+      <details><summary>Concept bekijken</summary><pre class="draft">{{ o.draft }}</pre></details>
+    </div>
+    {% endfor %}
+  {% endif %}
+</div>
 
 <div class="card">
   <h2>Persona's</h2>

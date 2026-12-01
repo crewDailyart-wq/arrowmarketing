@@ -129,6 +129,12 @@ def create_app(service: ArrowService | None = None, password: str | None = None,
             raise HTTPException(404, "geen openstaand voorstel")
         return back(cid)
 
+    @app.post("/campaigns/{cid}/opportunities")
+    def opportunities(cid: str):
+        get_or_404(cid)
+        svc.find_opportunities(cid)
+        return RedirectResponse(f"/campaigns/{cid}#kansen", status_code=303)
+
     @app.get("/api/campaigns/{cid}")
     def api_campaign(cid: str):
         c = get_or_404(cid)

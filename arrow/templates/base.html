@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Arrow{% endblock %}</title>
+{% block head %}{% endblock %}
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--fg:#14161a;--muted:#5d6470;--line:#e3e6eb;--accent:#e4572e;--good:#1f9d55;--bad:#c62828;--warn:#b7791f;--chip:#f0f2f5}
 @media (prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#171a20;--fg:#e8eaee;--muted:#9aa3af;--line:#2a2f38;--chip:#222730}}
@@ -34,6 +35,9 @@ th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;le
 .angles{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
 .creative{border-left:3px solid var(--accent);padding:6px 10px;margin:8px 0;background:var(--bg);border-radius:0 8px 8px 0}
 .banner{border-left:4px solid var(--warn)}
+details summary{cursor:pointer;color:var(--accent);font-size:13px;margin-top:6px}
+pre.draft{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;font:13px/1.5 inherit}
+.opp{border-top:1px solid var(--line);padding:14px 0}.opp:first-of-type{border-top:0}
 </style>
 </head>
 <body>
