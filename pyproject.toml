@@ -1,0 +1,29 @@
+[project]
+name = "arrow-marketing"
+version = "0.2.0"
+description = "Self-learning, compliance-first marketing engine"
+requires-python = ">=3.11"
+dependencies = [
+    "anthropic>=2.0",
+    "fastapi>=0.110",
+    "jinja2>=3.1",
+    "pydantic>=2.6",
+    "python-multipart>=0.0.9",
+    "uvicorn>=0.29",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx2"]
+
+[project.scripts]
+arrow-web = "arrow.web:main"
+
+[tool.setuptools.packages.find]
+include = ["arrow*"]
+
+[tool.setuptools.package-data]
+arrow = ["templates/*.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

@@ -1,0 +1,79 @@
+from fastapi.testclient import TestClient
+
+from arrow.service import ArrowService, Store
+from arrow.strategy import Brief, OfflineStrategist
+from arrow.web import create_app
+
+BRIEF = Brief(name="SheetSnap", url="https://example.com", description="Facturen naar Excel.",
+              audience="zzp'ers", price=49, margin=0.8, daily_budget=80,
+              forbidden_claims=["gegarandeerd"])
+
+
+def service():
+    return ArrowService(store=Store(), strategist=OfflineStrategist(), meta=None, seed=1)
+
+
+def test_learning_moves_budget_to_most_profitable_angle():
+    svc = service()
+    c = svc.launch(svc.create(BRIEF).id)
+    for _ in range(21):
+        c = svc.run_day(c.id)
+        for p in list(c.pending):
+            c = svc.approve(c.id, p.angle_id)
+    sim = svc._sims[c.id]
+    true_profit = {a.angle_id: sim.truth[a.external_id][0] / sim.truth[a.external_id][1]
+                   for a in c.arms}
+    top_budget = max((a for a in c.arms if a.status == "active"), key=lambda a: a.daily_budget)
+    ranked = sorted(true_profit, key=true_profit.get, reverse=True)
+    assert top_budget.angle_id in ranked[:2]
+    assert sum(a.daily_budget for a in c.arms if a.status == "active") <= BRIEF.daily_budget + 0.1
+
+
+def test_forbidden_claim_blocks_angle():
+    brief = BRIEF.model_copy(update={"forbidden_claims": ["facturen"]})
+    svc = service()
+    c = svc.create(brief)
+    assert len(c.issues) == len(c.strategy.angles)
+    try:
+        svc.launch(c.id)
+        assert False, "launch should fail when every angle is blocked"
+    except ValueError:
+        pass
+
+
+def test_web_flow():
+    client = TestClient(create_app(service()))
+    assert client.get("/").status_code == 200
+    r = client.post("/campaigns", data={
+        "name": "SheetSnap", "url": "https://example.com", "description": "d",
+        "audience": "zzp'ers", "price": "49", "margin": "60", "daily_budget": "50", "n_angles": "6",
+    }, follow_redirects=False)
+    assert r.status_code == 303
+    cid = r.headers["location"].rsplit("/", 1)[1]
+    assert "Persona" in client.get(f"/campaigns/{cid}").text
+    assert client.post(f"/campaigns/{cid}/launch").status_code == 200
+    assert client.post(f"/campaigns/{cid}/run", data={"days": "7"}).status_code == 200
+    data = client.get(f"/api/campaigns/{cid}").json()
+    assert data["day"] == 7 and data["totals"]["spend"] > 0
+    assert client.get("/campaigns/nope").status_code == 404
+
+
+def test_claude_strategist_uses_structured_output():
+    from types import SimpleNamespace
+
+    from arrow.strategy import ClaudeStrategist
+
+    fake_strategy = OfflineStrategist().generate(BRIEF, n_angles=3)
+    calls = {}
+
+    class FakeMessages:
+        def parse(self, **kw):
+            calls.update(kw)
+            return SimpleNamespace(stop_reason="end_turn", parsed_output=fake_strategy)
+
+    client = SimpleNamespace(beta=SimpleNamespace(messages=FakeMessages()))
+    s = ClaudeStrategist(client=client).generate(BRIEF, n_angles=3)
+    assert calls["model"] == "claude-opus-5-5"
+    assert calls["output_format"].__name__ == "Strategy"
+    assert calls["fallbacks"] == "default"
+    assert all(a.id.startswith("ang_") for a in s.angles)

@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block content %}
+{% if not claude or not meta %}
+<div class="card banner small">
+  {% if not claude %}<div>🧠 <b>Voorbeeldmodus strategie:</b> zonder <code>ANTHROPIC_API_KEY</code> maakt Arrow een vaste voorbeeldstrategie in plaats van een echte Claude-strategie.</div>{% endif %}
+  {% if not meta %}<div>📡 <b>Simulator:</b> er is nog geen Meta-account gekoppeld. Resultaten worden realistisch gesimuleerd; er wordt geen geld uitgegeven.</div>{% endif %}
+</div>
+{% endif %}
+
+<div class="card">
+  <h1>Wat gaan we verkopen?</h1>
+  <p class="muted">Vul de briefing in. Arrow bedenkt persona's, invalshoeken en advertenties, en leert daarna dagelijks waar elke euro het meest oplevert.</p>
+  <form method="post" action="/campaigns">
+    <div class="row">
+      <div><label>Productnaam</label><input name="name" required placeholder="bijv. SheetSnap"></div>
+      <div><label>Website (landingspagina)</label><input name="url" type="url" required placeholder="https://..."></div>
+    </div>
+    <label>Wat is het en wat lost het op?</label>
+    <textarea name="description" required placeholder="Zet facturen in seconden om naar een nette spreadsheet."></textarea>
+    <label>Voor wie?</label>
+    <input name="audience" required placeholder="zzp'ers die hun eigen boekhouding doen">
+    <label>Wat maakt het uniek? (optioneel)</label>
+    <input name="differentiators" placeholder="Werkt met elke PDF, geen installatie, Nederlandse support">
+    <div class="row">
+      <div><label>Prijs (€)</label><input name="price" type="number" step="0.01" min="0.01" required value="49"></div>
+      <div><label>Marge (%)</label><input name="margin" type="number" step="1" min="1" max="100" value="60"></div>
+      <div><label>Dagbudget (€)</label><input name="daily_budget" type="number" step="1" min="5" value="50"></div>
+      <div><label>Aantal invalshoeken</label><input name="n_angles" type="number" min="2" max="20" value="8"></div>
+    </div>
+    <label>Wat mag je níet beloven? (komma-gescheiden)</label>
+    <input name="forbidden_claims" placeholder="gegarandeerd, 100% foutloos">
+    <p><button>Strategie maken</button></p>
+  </form>
+</div>
+
+{% if campaigns %}
+<div class="card">
+  <h2>Campagnes</h2>
+  <div class="scroll"><table>
+    <tr><th>Product</th><th>Status</th><th>Dag</th><th>Uitgaven</th><th>Omzet</th><th>Winst</th></tr>
+    {% for c in campaigns %}{% set t = c.totals %}
+    <tr>
+      <td><a href="/campaigns/{{ c.id }}">{{ c.brief.name }}</a></td>
+      <td><span class="chip">{{ c.status }}</span></td>
+      <td>{{ c.day }}</td>
+      <td>€{{ '%.2f'|format(t.spend) }}</td>
+      <td>€{{ '%.2f'|format(t.revenue) }}</td>
+      <td class="{{ 'good' if t.profit >= 0 else 'bad' }}">€{{ '%.2f'|format(t.profit) }}</td>
+    </tr>
+    {% endfor %}
+  </table></div>
+</div>
+{% endif %}
+{% endblock %}
