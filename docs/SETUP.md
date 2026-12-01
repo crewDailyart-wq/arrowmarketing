@@ -48,11 +48,20 @@ Variabelen:
 Veiligheid die Arrow zelf afdwingt: alles wordt **gepauzeerd** aangemaakt,
 het dagbudget is een hard plafond en grote verhogingen wachten op jouw klik.
 
-## 3. Hosting (later)
+## 3. Hosting (Railway)
 
-Om Arrow dagelijks automatisch te laten draaien heb je een server nodig
-(bijv. Railway, Fly.io of een kleine VPS, ca. € 5–10 per maand). Dat zetten we
-pas op als je dat wilt.
+Arrow draait online op Railway (ca. $5–10 per maand). Instellingen van de service:
+
+| Instelling / variabele | Waarde                                  |
+|------------------------|-----------------------------------------|
+| Startcommando          | `python -m arrow.web`                   |
+| `HOST`                 | `0.0.0.0`                               |
+| `ARROW_DB`             | `/data/arrow.sqlite` (volume op `/data`) |
+| `ARROW_PASSWORD`       | wachtwoord voor de web-app (gebruikersnaam mag alles zijn) |
+| `ARROW_DAILY_HOUR`     | uur (Nederlandse tijd) van de dagelijkse optimalisatie, standaard `7` |
+
+De sleutels voor Claude en Meta voeg je toe als variabelen op dezelfde
+service. Elke push naar `main` wordt automatisch opnieuw uitgerold.
 
 ## Lokaal starten
 
