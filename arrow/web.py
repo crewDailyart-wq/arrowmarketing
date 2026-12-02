@@ -13,6 +13,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from .scheduler import DailyScheduler
@@ -52,11 +53,13 @@ def create_app(service: ArrowService | None = None, password: str | None = None,
     if password:
         @app.middleware("http")
         async def basic_auth(request: Request, call_next):
-            if request.url.path == "/health" or _authorized(
+            if request.url.path in ("/health", "/static/logo.svg") or _authorized(
                     request.headers.get("authorization"), password):
                 return await call_next(request)
             return PlainTextResponse("Inloggen vereist", status_code=401,
                                      headers={"WWW-Authenticate": 'Basic realm="Arrow"'})
+
+    app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")
 
     @app.get("/health")
     def health():
@@ -92,7 +95,7 @@ def create_app(service: ArrowService | None = None, password: str | None = None,
             forbidden_claims=[c.strip() for c in forbidden_claims.split(",") if c.strip()],
             daily_budget=daily_budget,
         )
-        c = svc.create(brief, n_angles=max(2, min(n_angles, 20)))
+        c = svc.create(brief, n_angles=max(2, min(n_angles, 20)), background=True)
         return back(c.id)
 
     @app.get("/campaigns/{cid}", response_class=HTMLResponse)

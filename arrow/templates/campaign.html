@@ -1,12 +1,18 @@
 {% extends "base.html" %}
 {% block title %}{{ c.brief.name }} · Arrow{% endblock %}
-{% block head %}{% if c.opp_status == 'running' %}<meta http-equiv="refresh" content="15">{% endif %}{% endblock %}
+{% block head %}{% if c.opp_status == 'running' or c.status == 'generating' %}<meta http-equiv="refresh" content="15">{% endif %}{% endblock %}
 {% block content %}
 {% set t = c.totals %}
 <div class="card">
   <h1>{{ c.brief.name }}</h1>
   <div class="muted small">{{ c.brief.url }} · {{ c.platform }} · status <b>{{ c.status }}</b>{% if c.day %} · dag {{ c.day }}{% endif %}</div>
+  {% if c.status == 'generating' %}
+  <p><b>⏳ Claude maakt je strategie…</b> <span class="muted small">Dit duurt meestal 2 tot 4 minuten. Je kunt deze pagina open laten: hij ververst vanzelf. Sluiten mag ook, het werk gaat door.</span></p>
+  {% elif c.status == 'failed' %}
+  <p class="bad">Strategie maken mislukt: {{ c.error }}</p>
+  {% else %}
   <p>{{ c.strategy.summary }}</p>
+  {% endif %}
   <div class="grid">
     <div class="kpi"><div class="l">Dagbudget</div><div class="v">€{{ '%.0f'|format(c.brief.daily_budget) }}</div></div>
     <div class="kpi"><div class="l">Break-even CPA</div><div class="v">€{{ '%.2f'|format(c.brief.break_even_cpa) }}</div></div>
@@ -18,7 +24,7 @@
   <p>
   {% if c.status == 'review' %}
     <form class="inline" method="post" action="/campaigns/{{ c.id }}/launch"><button>Lanceren ({{ 'in Meta, gepauzeerd' if c.platform == 'meta' else 'in simulator' }})</button></form>
-  {% else %}
+  {% elif c.status == 'live' %}
     <form class="inline" method="post" action="/campaigns/{{ c.id }}/run"><input type="hidden" name="days" value="1"><button>{{ 'Dagelijkse optimalisatie draaien' if c.platform == 'meta' else 'Simuleer 1 dag' }}</button></form>
     {% if c.platform != 'meta' %}<form class="inline" method="post" action="/campaigns/{{ c.id }}/run"><input type="hidden" name="days" value="7"><button class="ghost">Simuleer 7 dagen</button></form>{% endif %}
   {% endif %}
@@ -77,6 +83,7 @@
 </div>
 {% endif %}
 
+{% if c.strategy %}
 <div class="card" id="kansen">
   <h2>Beste bereikmogelijkheden</h2>
   <p class="muted small">Claude zoekt op internet waar jouw doelgroep het probleem bespreekt, oplossingen vergelijkt of een aankoop voorbereidt, en maakt per plek een concreet voorstel. Er wordt niets geplaatst of verstuurd: jij beslist.</p>
@@ -129,4 +136,5 @@
   {% endfor %}
   </div>
 </div>
+{% endif %}
 {% endblock %}
