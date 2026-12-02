@@ -23,7 +23,7 @@ arrow-web = "arrow.web:main"
 include = ["arrow*"]
 
 [tool.setuptools.package-data]
-arrow = ["templates/*.html"]
+arrow = ["templates/*.html", "static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
